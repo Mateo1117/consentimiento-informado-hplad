@@ -5,6 +5,7 @@ import {
   getProcedureName,
   isKnownConsentType,
 } from "../_shared/consentCatalog.ts";
+import { hisModoDirecto, registrarConsentimientoEnHis } from "../_shared/his.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,6 +14,8 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// Sólo se usa con HIS_MODE=n8n. Por defecto el consentimiento se registra
+// directamente en el HIS (ver _shared/his.ts).
 const WEBHOOK_URL = "https://webhook.mcmasociados.tech/webhook/crear_consentimiento";
 
 type Json = Record<string, unknown>;
@@ -237,28 +240,38 @@ serve(async (req: Request) => {
       payload_adicional: payload,
     };
 
-    const webhookResp = await fetch(WEBHOOK_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "User-Agent": "Hospital-Consent-System/1.0",
-      },
-      body: JSON.stringify(webhookPayload),
-    });
-
-    const webhookText = await webhookResp.text();
+    let webhookOk: boolean;
+    let webhookStatus: number;
     let webhookJson: unknown = null;
-    try {
-      webhookJson = JSON.parse(webhookText);
-    } catch {
-      webhookJson = { raw: webhookText };
-    }
 
-    // No fallar la firma si el webhook falla, pero sí reportarlo
-    const webhookOk = webhookResp.ok;
-    if (!webhookOk) {
-      console.error("❌ Webhook error:", webhookResp.status, webhookText);
+    if (hisModoDirecto()) {
+      const r = await registrarConsentimientoEnHis(webhookPayload);
+      webhookOk = r.ok;
+      webhookStatus = r.status;
+      webhookJson = r;
+      console.log("🏥 Resultado HIS:", JSON.stringify({ ok: r.ok, status: r.status, errores: r.errores, diagnostico: r.diagnostico }));
+    } else {
+      const webhookResp = await fetch(WEBHOOK_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "User-Agent": "Hospital-Consent-System/1.0",
+        },
+        body: JSON.stringify(webhookPayload),
+      });
+
+      const webhookText = await webhookResp.text();
+      try {
+        webhookJson = JSON.parse(webhookText);
+      } catch {
+        webhookJson = { raw: webhookText };
+      }
+      webhookOk = webhookResp.ok;
+      webhookStatus = webhookResp.status;
+      if (!webhookOk) {
+        console.error("❌ Webhook error:", webhookResp.status, webhookText);
+      }
     }
 
     // Devolver datos completos del consentimiento para que el cliente genere el PDF
@@ -288,7 +301,7 @@ serve(async (req: Request) => {
         consentData: consentForClient,
         webhook: {
           ok: webhookOk,
-          status: webhookResp.status,
+          status: webhookStatus,
           response: webhookJson,
         },
       }),
