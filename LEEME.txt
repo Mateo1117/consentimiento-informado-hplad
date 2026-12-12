@@ -1,0 +1,2 @@
+Paquetes (eszip) de las Edge Functions tal como estaban publicadas en dbhamokkweyadibngphq el 2026-12-12, antes de publicar la versión sin n8n.
+consulta-paciente v56, enviar-consentimiento v59, public-sign-consent v25.
