@@ -431,6 +431,24 @@ function primero(...valores: unknown[]): string {
 }
 
 /**
+ * GENPACIEN.PACTIPDOC guarda el tipo de documento como número. Se traduce a
+ * las siglas del formulario de la tablet (CC, TI…) para que la app pueda
+ * compararlo con el tipo elegido. Códigos tomados del CASE PACTIPDOC de
+ * Solvot (adaptador Dinámica, La Mesa). Un código desconocido se devuelve
+ * vacío: la app omite la comparación en vez de bloquear al paciente.
+ */
+const TIPOS_DOCUMENTO_DINAMICA: Record<string, string> = {
+  "0": "NI", "1": "CC", "2": "CE", "3": "TI", "4": "RC", "5": "PA", "6": "AS",
+  "7": "MS", "9": "SC", "10": "CN", "12": "PE", "14": "PT",
+};
+
+export function tipoDocumentoApp(valor: string): string {
+  const v = valor.trim();
+  if (!/^\d+$/.test(v)) return v;
+  return TIPOS_DOCUMENTO_DINAMICA[String(Number(v))] || "";
+}
+
+/**
  * Traduce el registro del HIS a los nombres que ya lee la app
  * (src/services/patientApi.ts: nombrePaciente, edadPaciente, fechaNacimiento…).
  * Acepta los nombres de columna de Dinámica Gerencial (GENPACIEN: PACPRINOM,
@@ -450,7 +468,7 @@ export function mapearPaciente(reg: Record<string, unknown>): Record<string, unk
     ...reg,
     nombrePaciente: nombre,
     documentoPaciente: primero(g("documentoPaciente"), g("pacnumdoc"), g("numero_documento"), g("documento")),
-    tipoDocumento: primero(g("tipoDocumento"), g("pactipdoc"), g("tipo_documento")),
+    tipoDocumento: tipoDocumentoApp(primero(g("tipoDocumento"), g("pactipdoc"), g("tipo_documento"))),
     fechaNacimiento: primero(g("fechaNacimiento"), g("gpafecnac"), g("fecha_nacimiento")),
     edadPaciente: primero(g("edadPaciente"), g("edad")),
     sexo: primero(g("sexo"), g("gpasexpac")),
