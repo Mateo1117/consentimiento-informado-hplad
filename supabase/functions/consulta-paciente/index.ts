@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { consultarPacienteEnHis, hisModoDirecto } from "../_shared/his.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6,6 +7,8 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// Sólo se usa con HIS_MODE=n8n. Por defecto se consulta directamente el HIS
+// (ver _shared/his.ts): el servidor de n8n dejó de estar disponible.
 const WEBHOOK_URL = "https://webhook.mcmasociados.tech/webhook/consulta-paciente";
 
 type ErrorType =
@@ -83,6 +86,16 @@ serve(async (req: Request) => {
 
     const doc = String(documento).trim();
     console.log(`Consultando paciente con documento: ${doc}`);
+
+    if (hisModoDirecto()) {
+      const r = await consultarPacienteEnHis(doc);
+      if (!r.ok) {
+        console.log("Consulta directa al HIS sin éxito:", r.status, r.errorType, r.error);
+        return jsonResponse({ error: r.error, errorType: r.errorType || "unknown", hisStatus: r.status });
+      }
+      console.log("Paciente encontrado en el HIS (consulta directa)");
+      return jsonResponse({ success: true, data: r.data, attempt: "HIS_DIRECTO" });
+    }
 
     const attempts: Array<{
       name: string;

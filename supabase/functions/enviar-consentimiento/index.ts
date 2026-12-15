@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { hisModoDirecto, registrarConsentimientoEnHis } from "../_shared/his.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,6 +10,8 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// Sólo se usa con HIS_MODE=n8n. Por defecto el consentimiento se registra
+// directamente en el HIS (ver _shared/his.ts).
 const WEBHOOK_URL = "https://webhook.mcmasociados.tech/webhook/crear_consentimiento";
 
 interface ConsentPayload {
@@ -179,6 +182,23 @@ serve(async (req: Request) => {
       consent_id: body.consent_id || "",
       payload_adicional: body.payload_adicional || {}
     };
+
+    if (hisModoDirecto()) {
+      console.log("🏥 Registrando directamente en el HIS", { consent_id: webhookPayload.consent_id });
+      const r = await registrarConsentimientoEnHis(webhookPayload);
+      console.log("🏥 Resultado HIS:", JSON.stringify({ ok: r.ok, status: r.status, errores: r.errores, diagnostico: r.diagnostico }));
+      return new Response(
+        JSON.stringify({
+          success: r.ok,
+          message: r.ok ? "Consentimiento registrado en el HIS" : undefined,
+          error: r.ok ? undefined : r.error,
+          webhookStatus: r.status,
+          // Misma forma que devolvía n8n ({ ok, error, sugerencia, ... }).
+          webhookResponse: r,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } },
+      );
+    }
 
     console.log("🔗 Enviando al webhook (POST)", { 
       url: WEBHOOK_URL,
